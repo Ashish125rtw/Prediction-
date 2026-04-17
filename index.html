@@ -1,1 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Growth & Tax Optimizer</title>
+    <style>
+        :root { --primary: #2563eb; --success: #16a34a; --dark: #1e293b; --danger: #dc2626; --warning: #d97706; }
+        body { font-family: 'Inter', sans-serif; background: #f1f5f9; padding: 20px; color: #334155; }
+        .container { max-width: 1000px; margin: auto; background: white; padding: 30px; border-radius: 20px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); }
+        .header { text-align: center; margin-bottom: 30px; }
+        .input-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 15px; margin-bottom: 25px; background: #f8fafc; padding: 20px; border-radius: 12px; }
+        .form-group label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; color: #64748b; text-transform: uppercase; }
+        input, select { width: 100%; padding: 12px; border: 1px solid #e2e8f0; border-radius: 8px; font-size: 15px; background: white; }
+        .main-btn { width: 100%; padding: 16px; background: var(--primary); color: white; border: none; border-radius: 10px; font-size: 16px; font-weight: 700; cursor: pointer; transition: 0.2s; }
+        .main-btn:hover { background: #1d4ed8; transform: translateY(-1px); }
+
+        /* Modal / Flash Card */
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 100; justify-content: center; align-items: center; backdrop-filter: blur(4px); }
+        .modal { background: white; width: 90%; max-width: 550px; border-radius: 24px; padding: 40px; text-align: center; position: relative; border: 4px solid var(--success); }
+        .flash-header { color: var(--success); font-size: 24px; font-weight: 800; margin-bottom: 20px; animation: blink 1s infinite; }
+        @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+
+        /* Summary Sections */
+        .summary-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 15px; margin: 30px 0; display: none; }
+        .card { padding: 20px; border-radius: 12px; border: 1px solid #e2e8f0; text-align: center; }
+        .card h4 { margin: 0; font-size: 12px; color: #64748b; text-transform: uppercase; }
+        .card .val { font-size: 20px; font-weight: 800; display: block; margin-top: 5px; }
+        .card.highlight { background: #f0fdf4; border-color: #bbf7d0; }
+        .card.highlight .val { color: var(--success); }
+        .card.tax { background: #fef2f2; border-color: #fecaca; }
+        .card.tax .val { color: var(--danger); }
+
+        /* Audit & Table */
+        .audit-alert { padding: 12px; border-radius: 8px; font-weight: 600; text-align: center; margin-bottom: 20px; display: none; }
+        .table-wrap { overflow-x: auto; display: none; border-radius: 12px; border: 1px solid #e2e8f0; }
+        table { width: 100%; border-collapse: collapse; background: white; }
+        th { background: #f8fafc; padding: 12px; text-align: left; font-size: 13px; color: #64748b; border-bottom: 2px solid #e2e8f0; }
+        td { padding: 12px; font-size: 14px; border-bottom: 1px solid #f1f5f9; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div class="header">
+        <h1>🇮🇳 F&O Growth & Tax Tracker</h1>
+        <p>Projected Returns & Net In-Hand Money (FY 2026-27)</p>
+    </div>
+
+    <div class="input-grid">
+        <div class="form-group">
+            <label>Base Capital (₹)</label>
+            <input type="text" id="baseCap" placeholder="1,00,000" oninput="formatINR(this)">
+        </div>
+        <div class="form-group">
+            <label>Avg. Daily Profit (%)</label>
+            <input type="number" id="roi" value="1.0" step="0.1">
+        </div>
+        <div class="form-group">
+            <label>Days Plan</label>
+            <select id="days" onchange="checkManual()">
+                <option value="252">1 Trading Year (252)</option>
+                <option value="20">1 Month (20)</option>
+                <option value="custom">Manual</option>
+            </select>
+        </div>
+        <div class="form-group" id="manualWrap" style="display:none">
+            <label>Custom Days</label>
+            <input type="number" id="customDays">
+        </div>
+    </div>
+
+    <button class="main-btn" onclick="calculate()">🚀 CALCULATE FINAL IN-HAND</button>
+
+    <div id="resultsArea">
+        <div id="auditStatus" class="audit-alert"></div>
+        
+        <div class="summary-row" id="summaryRow">
+            <div class="card"><h4>Gross Profit</h4><span class="val" id="sumGross"></span></div>
+            <div class="card tax"><h4>Estimated Tax</h4><span class="val" id="sumTax"></span></div>
+            <div class="card highlight"><h4>In-Hand Money</h4><span class="val" id="sumNet"></span></div>
+            <div class="card"><h4>Tax Turnover</h4><span class="val" id="sumTurn"></span></div>
+        </div>
+
+        <div class="table-wrap" id="tableWrap">
+            <table>
+                <thead>
+                    <tr><th>Day</th><th>Opening (₹)</th><th>Daily P&L</th><th>Closing (₹)</th><th>Running Turnover</th></tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="modal">
+    <div class="modal">
+        <div class="flash-header">CALCULATION SUCCESSFUL</div>
+        <p>Total Capital Grown To:</p>
+        <h1 id="popFinal" style="font-size: 42px; margin: 10px 0;"></h1>
+        <p id="popWords" style="font-weight: 700; color: #64748b; margin-bottom: 20px;"></p>
+        
+        <div style="background: #f8fafc; padding: 20px; border-radius: 15px; margin-bottom: 25px;">
+            <p style="margin:0; font-size:14px">Estimated Tax Liability:</p>
+            <h2 id="popTax" style="color:var(--danger); margin: 5px 0;"></h2>
+            <p style="margin:0; font-size:16px; font-weight:bold">Net In-Hand Profit: <span id="popInHand" style="color:var(--success)"></span></p>
+        </div>
+        
+        <button class="main-btn" style="background:var(--dark)" onclick="closeModal()">CLOSE & VIEW DAY-WISE LOG</button>
+    </div>
+</div>
+
+<script>
+    const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 });
+
+    function formatINR(el) {
+        let v = el.value.replace(/[^0-9]/g, '');
+        if(v) el.value = parseInt(v).toLocaleString('en-IN');
+    }
+
+    function checkManual() {
+        document.getElementById('manualWrap').style.display = document.getElementById('days').value === 'custom' ? 'block' : 'none';
+    }
+
+    // New Tax Regime Slabs FY 2026-27 (Post-Budget 2025 updates)
+    function calculateTax(income) {
+        if (income <= 1200000) return 0; // 87A Rebate for Residents
+        let tax = 0;
+        let remaining = income;
+        
+        const slabs = [
+            { limit: 400000, rate: 0 },
+            { limit: 400000, rate: 0.05 },
+            { limit: 400000, rate: 0.10 },
+            { limit: 400000, rate: 0.15 },
+            { limit: 400000, rate: 0.20 },
+            { limit: 400000, rate: 0.25 },
+            { limit: Infinity, rate: 0.30 }
+        ];
+
+        for (let slab of slabs) {
+            if (remaining > 0) {
+                let chunk = Math.min(remaining, slab.limit);
+                tax += chunk * slab.rate;
+                remaining -= chunk;
+            } else break;
+        }
+        return tax * 1.04; // Adding 4% Education Cess
+    }
+
+    function calculate() {
+        const base = parseFloat(document.getElementById('baseCap').value.replace(/,/g, ''));
+        const rate = parseFloat(document.getElementById('roi').value) / 100;
+        let d = document.getElementById('days').value === 'custom' ? parseInt(document.getElementById('customDays').value) : parseInt(document.getElementById('days').value);
+        
+        if (isNaN(base) || isNaN(d)) return alert("Please enter valid data");
+
+        let current = base;
+        let turnover = 0;
+        let tableRows = "";
+
+        for(let i=1; i<=d; i++) {
+            let pnl = current * rate;
+            let opening = current;
+            current += pnl;
+            turnover += Math.abs(pnl);
+
+            tableRows += `<tr><td>${i}</td><td>${opening.toLocaleString('en-IN')}</td><td style="color:var(--success); font-weight:bold">+${pnl.toLocaleString('en-IN')}</td><td>${current.toLocaleString('en-IN')}</td><td>${turnover.toLocaleString('en-IN')}</td></tr>`;
+        }
+
+        const totalProfit = current - base;
+        const tax = calculateTax(totalProfit);
+        const inHandProfit = totalProfit - tax;
+
+        // UI Updates
+        document.getElementById('popFinal').innerText = inr.format(current);
+        document.getElementById('popTax').innerText = inr.format(tax);
+        document.getElementById('popInHand').innerText = inr.format(inHandProfit);
+        
+        document.getElementById('sumGross').innerText = inr.format(totalProfit);
+        document.getElementById('sumTax').innerText = inr.format(tax);
+        document.getElementById('sumNet').innerText = inr.format(inHandProfit);
+        document.getElementById('sumTurn').innerText = inr.format(turnover);
+
+        // Audit Risk Display
+        const audit = document.getElementById('auditStatus');
+        audit.style.display = 'block';
+        if(turnover > 100000000) {
+            audit.style.background = '#fee2e2'; audit.style.color = '#b91c1c';
+            audit.innerText = "⚠️ CA AUDIT MANDATORY (Turnover > 10 Cr)";
+        } else {
+            audit.style.background = '#f0fdf4'; audit.style.color = '#15803d';
+            audit.innerText = "✅ No CA Audit Required (Below Threshold)";
+        }
+
+        document.getElementById('tableBody').innerHTML = tableRows;
+        document.getElementById('modal').style.display = 'flex';
+    }
+
+    function closeModal() {
+        document.getElementById('modal').style.display = 'none';
+        document.getElementById('summaryRow').style.display = 'grid';
+        document.getElementById('tableWrap').style.display = 'block';
+    }
+</script>
+
+</body>
+</html>
 
